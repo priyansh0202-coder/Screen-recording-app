@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Play, Square, Pause, PlayCircle, AlertTriangle } from 'lucide-react'
+import { Play, Square, Pause, PlayCircle, AlertTriangle, Monitor, Camera, Save } from 'lucide-react'
 
 function formatTime(seconds: number) {
   const h = Math.floor(seconds / 3600)
@@ -16,10 +16,13 @@ export default function Recording() {
 
   const { source, useWebcam } = state || {}
 
-  const [isRecording, setIsRecording] = useState(false)
+  const [isScreenRecording, setIsScreenRecording] = useState(false)
+  const [isWebcamRecording, setIsWebcamRecording] = useState(false)
   const [isPaused, setIsPaused] = useState(false)
   const [timer, setTimer] = useState(0)
   const [webcamError, setWebcamError] = useState<string | null>(null)
+  const [hasRecorded, setHasRecorded] = useState(false)
+
   const screenVideoRef = useRef<HTMLVideoElement>(null)
   const webcamVideoRef = useRef<HTMLVideoElement>(null)
   const screenStreamRef = useRef<MediaStream | null>(null)
@@ -32,6 +35,9 @@ export default function Recording() {
   const webcamChunksRef = useRef<Blob[]>([])
 
   const isSavingRef = useRef(false)
+  const sessionIdRef = useRef<string | null>(null)
+
+  const isAnyRecording = isScreenRecording || isWebcamRecording
 
   useEffect(() => {
     if (!source) {
@@ -101,39 +107,115 @@ export default function Recording() {
       if (webcamStreamRef.current) webcamStreamRef.current.getTracks().forEach(t => t.stop())
     }
   }, [source, useWebcam, navigate])
+
   useEffect(() => {
     let interval: NodeJS.Timeout
-    if (isRecording && !isPaused) {
+    if (isAnyRecording && !isPaused) {
       interval = setInterval(() => {
         setTimer(t => t + 1)
       }, 1000)
     }
     return () => clearInterval(interval)
-  }, [isRecording, isPaused])
+  }, [isAnyRecording, isPaused])
 
-  const startRecording = async () => {
-    if (!screenStreamRef.current) return
+  const ensureSession = async () => {
+    if (!sessionIdRef.current) {
+      sessionIdRef.current = await window.api.createSession()
+    }
+    return sessionIdRef.current
+  }
+
+  const startScreenRecording = async () => {
+    if (!screenStreamRef.current || isScreenRecording) return
+    await ensureSession()
 
     screenChunksRef.current = []
-    webcamChunksRef.current = []
-
     const mimeType = 'video/webm; codecs=vp9'
-
     screenRecorderRef.current = new MediaRecorder(screenStreamRef.current, { mimeType })
     screenRecorderRef.current.ondataavailable = (e) => screenChunksRef.current.push(e.data)
-    screenRecorderRef.current.start(1000) 
-    if (webcamStreamRef.current) {
-      webcamRecorderRef.current = new MediaRecorder(webcamStreamRef.current, { mimeType })
-      webcamRecorderRef.current.ondataavailable = (e) => webcamChunksRef.current.push(e.data)
-      webcamRecorderRef.current.start(1000)
-    }
+    screenRecorderRef.current.start(1000)
 
-    setIsRecording(true)
+    setIsScreenRecording(true)
+    setHasRecorded(true)
     setIsPaused(false)
   }
 
+  const stopScreenRecording = async () => {
+    if (!screenRecorderRef.current || screenRecorderRef.current.state === 'inactive') return
+    const sessionId = await ensureSession()
+
+    return new Promise<void>((resolve) => {
+      screenRecorderRef.current!.onstop = async () => {
+        if (screenChunksRef.current.length > 0) {
+          const blob = new Blob(screenChunksRef.current, { type: 'video/webm; codecs=vp9' })
+          const buffer = await blob.arrayBuffer()
+          await window.api.saveRecording({ sessionId, fileName: 'screen.webm', buffer })
+        }
+        resolve()
+      }
+      screenRecorderRef.current!.stop()
+      setIsScreenRecording(false)
+    })
+  }
+
+  const startWebcamRecording = async () => {
+    if (!webcamStreamRef.current || isWebcamRecording) return
+    await ensureSession()
+
+    webcamChunksRef.current = []
+    const mimeType = 'video/webm; codecs=vp9'
+    webcamRecorderRef.current = new MediaRecorder(webcamStreamRef.current, { mimeType })
+    webcamRecorderRef.current.ondataavailable = (e) => webcamChunksRef.current.push(e.data)
+    webcamRecorderRef.current.start(1000)
+
+    setIsWebcamRecording(true)
+    setHasRecorded(true)
+    setIsPaused(false)
+  }
+
+  const stopWebcamRecording = async () => {
+    if (!webcamRecorderRef.current || webcamRecorderRef.current.state === 'inactive') return
+    const sessionId = await ensureSession()
+
+    return new Promise<void>((resolve) => {
+      webcamRecorderRef.current!.onstop = async () => {
+        if (webcamChunksRef.current.length > 0) {
+          const blob = new Blob(webcamChunksRef.current, { type: 'video/webm; codecs=vp9' })
+          const buffer = await blob.arrayBuffer()
+          await window.api.saveRecording({ sessionId, fileName: 'webcam.webm', buffer })
+        }
+        resolve()
+      }
+      webcamRecorderRef.current!.stop()
+      setIsWebcamRecording(false)
+    })
+  }
+
+  const startAll = async () => {
+    await startScreenRecording()
+    if (webcamStreamRef.current && !webcamError) {
+      await startWebcamRecording()
+    }
+  }
+
+  const stopAll = async () => {
+    isSavingRef.current = true
+    const promises: Promise<void>[] = []
+    if (isScreenRecording) promises.push(stopScreenRecording() as Promise<void>)
+    if (isWebcamRecording) promises.push(stopWebcamRecording() as Promise<void>)
+    await Promise.all(promises)
+    finishSession()
+  }
+
+  const finishSession = () => {
+    if (!sessionIdRef.current) return
+    navigate(`/complete/${sessionIdRef.current}`, {
+      state: { useWebcam: !!webcamStreamRef.current }
+    })
+  }
+
   const togglePause = () => {
-    if (!isRecording) return
+    if (!isAnyRecording) return
 
     if (isPaused) {
       if (screenRecorderRef.current?.state === 'paused') screenRecorderRef.current.resume()
@@ -145,12 +227,13 @@ export default function Recording() {
       setIsPaused(true)
     }
   }
+
   const emergencySave = useCallback(async () => {
     if (isSavingRef.current) return
     isSavingRef.current = true
 
     try {
-      const sessionId = await window.api.createSession()
+      const sessionId = sessionIdRef.current || await window.api.createSession()
       const promises: Promise<void>[] = []
       if (screenRecorderRef.current && screenRecorderRef.current.state !== 'inactive') {
         const p = new Promise<void>((resolve) => {
@@ -190,57 +273,9 @@ export default function Recording() {
     }
   }, [])
 
-  const stopRecording = async () => {
-    if (!isRecording) return
-    isSavingRef.current = true
-
-    const sessionId = await window.api.createSession()
-    const promises: Promise<void>[] = []
-
-    if (screenRecorderRef.current && screenRecorderRef.current.state !== 'inactive') {
-      const p = new Promise<void>((resolve) => {
-        screenRecorderRef.current!.onstop = async () => {
-          const blob = new Blob(screenChunksRef.current, { type: 'video/webm; codecs=vp9' })
-          const buffer = await blob.arrayBuffer()
-          await window.api.saveRecording({
-            sessionId,
-            fileName: 'screen.webm',
-            buffer
-          })
-          resolve()
-        }
-        screenRecorderRef.current!.stop()
-      })
-      promises.push(p)
-    }
-
-    if (webcamRecorderRef.current && webcamRecorderRef.current.state !== 'inactive') {
-      const p = new Promise<void>((resolve) => {
-        webcamRecorderRef.current!.onstop = async () => {
-          const blob = new Blob(webcamChunksRef.current, { type: 'video/webm; codecs=vp9' })
-          const buffer = await blob.arrayBuffer()
-          await window.api.saveRecording({
-            sessionId,
-            fileName: 'webcam.webm',
-            buffer
-          })
-          resolve()
-        }
-        webcamRecorderRef.current!.stop()
-      })
-      promises.push(p)
-    }
-
-    setIsRecording(false)
-
-    await Promise.all(promises)
-
-    navigate(`/complete/${sessionId}`, { state: { useWebcam: !!webcamStreamRef.current } })
-  }
-
   useEffect(() => {
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (isRecording && !isSavingRef.current) {
+      if (isAnyRecording && !isSavingRef.current) {
         emergencySave()
         e.preventDefault()
         e.returnValue = 'Recording in progress. Your recording will be saved automatically.'
@@ -249,7 +284,9 @@ export default function Recording() {
 
     window.addEventListener('beforeunload', handleBeforeUnload)
     return () => window.removeEventListener('beforeunload', handleBeforeUnload)
-  }, [isRecording, emergencySave])
+  }, [isAnyRecording, emergencySave])
+
+  const hasWebcam = !!webcamStreamRef.current && !webcamError
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem', height: '100%' }}>
@@ -264,18 +301,18 @@ export default function Recording() {
             fontSize: '1.5rem',
             fontWeight: 700,
             marginRight: '1rem',
-            color: isRecording ? (isPaused ? 'var(--accent-primary)' : 'var(--recording-red)') : 'var(--text-primary)',
-            textShadow: isRecording && !isPaused ? '0 0 10px rgba(239, 68, 68, 0.5)' : 'none'
+            color: isAnyRecording ? (isPaused ? 'var(--accent-primary)' : 'var(--recording-red)') : 'var(--text-primary)',
+            textShadow: isAnyRecording && !isPaused ? '0 0 10px rgba(239, 68, 68, 0.5)' : 'none'
           }}>
             {formatTime(timer)}
           </div>
 
-          {!isRecording ? (
-            <button className="btn btn-primary" onClick={startRecording} style={{ background: 'var(--success-green)' }}>
+          {!isAnyRecording && !hasRecorded ? (
+            <button className="btn btn-primary" onClick={startAll} style={{ background: 'var(--success-green)' }}>
               <Play size={20} />
-              Start Recording
+              Start All
             </button>
-          ) : (
+          ) : isAnyRecording ? (
             <>
               <button
                 className="btn btn-secondary"
@@ -293,14 +330,19 @@ export default function Recording() {
               </button>
 
               <button
-                className={`btn btn-secondary ${isRecording && !isPaused ? 'recording-pulse' : ''}`}
+                className={`btn btn-secondary ${!isPaused ? 'recording-pulse' : ''}`}
                 style={{ borderColor: 'var(--recording-red)', color: 'var(--recording-red)' }}
-                onClick={stopRecording}
+                onClick={stopAll}
               >
                 <Square size={20} fill="currentColor" />
-                Stop
+                Stop All
               </button>
             </>
+          ) : (
+            <button className="btn btn-primary" onClick={finishSession}>
+              <Save size={20} />
+              Finish
+            </button>
           )}
         </div>
       </div>
@@ -321,6 +363,101 @@ export default function Recording() {
         </div>
       )}
 
+      <div style={{
+        display: 'flex',
+        gap: '0.75rem',
+        flexWrap: 'wrap'
+      }}>
+        <div className="glass-panel" style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '0.75rem',
+          padding: '0.5rem 1rem',
+          flex: 1,
+          minWidth: '220px'
+        }}>
+          <Monitor size={18} color={isScreenRecording ? 'var(--recording-red)' : 'var(--text-secondary)'} />
+          <span style={{
+            flex: 1,
+            fontSize: '0.9rem',
+            color: isScreenRecording ? 'var(--text-primary)' : 'var(--text-secondary)'
+          }}>
+            Screen
+          </span>
+          {isScreenRecording && (
+            <div style={{
+              width: '8px', height: '8px', borderRadius: '50%',
+              background: isPaused ? 'var(--accent-primary)' : 'var(--recording-red)',
+              animation: isPaused ? 'none' : 'pulse 1.5s ease-in-out infinite'
+            }} />
+          )}
+          {!isScreenRecording ? (
+            <button
+              className="btn btn-primary"
+              style={{ padding: '0.35rem 0.75rem', fontSize: '0.8rem', background: 'var(--success-green)' }}
+              onClick={startScreenRecording}
+              disabled={!screenStreamRef.current}
+            >
+              <Play size={14} /> Start
+            </button>
+          ) : (
+            <button
+              className="btn btn-secondary"
+              style={{ padding: '0.35rem 0.75rem', fontSize: '0.8rem', borderColor: 'var(--recording-red)', color: 'var(--recording-red)' }}
+              onClick={stopScreenRecording}
+            >
+              <Square size={14} fill="currentColor" /> Stop
+            </button>
+          )}
+        </div>
+
+        {useWebcam && (
+          <div className="glass-panel" style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.75rem',
+            padding: '0.5rem 1rem',
+            flex: 1,
+            minWidth: '220px',
+            opacity: hasWebcam ? 1 : 0.5
+          }}>
+            <Camera size={18} color={isWebcamRecording ? 'var(--recording-red)' : 'var(--text-secondary)'} />
+            <span style={{
+              flex: 1,
+              fontSize: '0.9rem',
+              color: isWebcamRecording ? 'var(--text-primary)' : 'var(--text-secondary)'
+            }}>
+              Webcam
+            </span>
+            {isWebcamRecording && (
+              <div style={{
+                width: '8px', height: '8px', borderRadius: '50%',
+                background: isPaused ? 'var(--accent-primary)' : 'var(--recording-red)',
+                animation: isPaused ? 'none' : 'pulse 1.5s ease-in-out infinite'
+              }} />
+            )}
+            {!isWebcamRecording ? (
+              <button
+                className="btn btn-primary"
+                style={{ padding: '0.35rem 0.75rem', fontSize: '0.8rem', background: 'var(--success-green)' }}
+                onClick={startWebcamRecording}
+                disabled={!hasWebcam}
+              >
+                <Play size={14} /> Start
+              </button>
+            ) : (
+              <button
+                className="btn btn-secondary"
+                style={{ padding: '0.35rem 0.75rem', fontSize: '0.8rem', borderColor: 'var(--recording-red)', color: 'var(--recording-red)' }}
+                onClick={stopWebcamRecording}
+              >
+                <Square size={14} fill="currentColor" /> Stop
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
       <div style={{ position: 'relative', flex: 1, minHeight: '400px', background: '#000', borderRadius: '12px', overflow: 'hidden', border: '1px solid var(--border-subtle)' }}>
         <video
           ref={screenVideoRef}
@@ -328,7 +465,7 @@ export default function Recording() {
           muted
           style={{ width: '100%', height: '100%', objectFit: 'contain' }}
         />
-        {useWebcam && !isRecording && !webcamError && (
+        {useWebcam && !isAnyRecording && !webcamError && (
           <div style={{
             position: 'absolute',
             bottom: '20px',
@@ -349,7 +486,7 @@ export default function Recording() {
             />
           </div>
         )}
-        {useWebcam && isRecording && !webcamError && (
+        {useWebcam && isAnyRecording && !webcamError && (
           <div style={{
             position: 'absolute',
             bottom: '20px',
@@ -367,10 +504,14 @@ export default function Recording() {
             <div style={{
               width: '8px', height: '8px',
               borderRadius: '50%',
-              background: isPaused ? 'var(--accent-primary)' : 'var(--success-green)',
-              animation: isPaused ? 'none' : 'pulse 1.5s ease-in-out infinite'
+              background: isWebcamRecording
+                ? (isPaused ? 'var(--accent-primary)' : 'var(--success-green)')
+                : 'var(--text-secondary)',
+              animation: isWebcamRecording && !isPaused ? 'pulse 1.5s ease-in-out infinite' : 'none'
             }} />
-            {isPaused ? 'Webcam paused' : 'Webcam recording'}
+            {isWebcamRecording
+              ? (isPaused ? 'Webcam paused' : 'Webcam recording')
+              : 'Webcam stopped'}
           </div>
         )}
         {isPaused && (
