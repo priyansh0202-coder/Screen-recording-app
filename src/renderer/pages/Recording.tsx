@@ -307,42 +307,75 @@ export default function Recording() {
             {formatTime(timer)}
           </div>
 
-          {!isAnyRecording && !hasRecorded ? (
-            <button className="btn btn-primary" onClick={startAll} style={{ background: 'var(--success-green)' }}>
-              <Play size={20} />
-              Start All
-            </button>
-          ) : isAnyRecording ? (
-            <>
-              <button
-                className="btn btn-secondary"
-                onClick={togglePause}
-                style={{
-                  borderColor: isPaused ? 'var(--success-green)' : 'var(--accent-primary)',
-                  color: isPaused ? 'var(--success-green)' : 'var(--accent-primary)'
-                }}
-              >
-                {isPaused ? (
-                  <><PlayCircle size={20} /> Resume</>
-                ) : (
-                  <><Pause size={20} /> Pause</>
-                )}
+          {!useWebcam || !hasWebcam ? (
+            !isAnyRecording ? (
+              <button className="btn btn-primary" onClick={startAll} style={{ background: 'var(--success-green)' }}>
+                <Play size={20} />
+                Start Recording
               </button>
-
-              <button
-                className={`btn btn-secondary ${!isPaused ? 'recording-pulse' : ''}`}
-                style={{ borderColor: 'var(--recording-red)', color: 'var(--recording-red)' }}
-                onClick={stopAll}
-              >
-                <Square size={20} fill="currentColor" />
-                Stop All
-              </button>
-            </>
+            ) : (
+              <>
+                <button
+                  className="btn btn-secondary"
+                  onClick={togglePause}
+                  style={{
+                    borderColor: isPaused ? 'var(--success-green)' : 'var(--accent-primary)',
+                    color: isPaused ? 'var(--success-green)' : 'var(--accent-primary)'
+                  }}
+                >
+                  {isPaused ? (
+                    <><PlayCircle size={20} /> Resume</>
+                  ) : (
+                    <><Pause size={20} /> Pause</>
+                  )}
+                </button>
+                <button
+                  className={`btn btn-secondary ${!isPaused ? 'recording-pulse' : ''}`}
+                  style={{ borderColor: 'var(--recording-red)', color: 'var(--recording-red)' }}
+                  onClick={stopAll}
+                >
+                  <Square size={20} fill="currentColor" />
+                  Stop
+                </button>
+              </>
+            )
           ) : (
-            <button className="btn btn-primary" onClick={finishSession}>
-              <Save size={20} />
-              Finish
-            </button>
+            !isAnyRecording && !hasRecorded ? (
+              <button className="btn btn-primary" onClick={startAll} style={{ background: 'var(--success-green)' }}>
+                <Play size={20} />
+                Start All
+              </button>
+            ) : isAnyRecording ? (
+              <>
+                <button
+                  className="btn btn-secondary"
+                  onClick={togglePause}
+                  style={{
+                    borderColor: isPaused ? 'var(--success-green)' : 'var(--accent-primary)',
+                    color: isPaused ? 'var(--success-green)' : 'var(--accent-primary)'
+                  }}
+                >
+                  {isPaused ? (
+                    <><PlayCircle size={20} /> Resume</>
+                  ) : (
+                    <><Pause size={20} /> Pause</>
+                  )}
+                </button>
+                <button
+                  className={`btn btn-secondary ${!isPaused ? 'recording-pulse' : ''}`}
+                  style={{ borderColor: 'var(--recording-red)', color: 'var(--recording-red)' }}
+                  onClick={stopAll}
+                >
+                  <Square size={20} fill="currentColor" />
+                  Stop All
+                </button>
+              </>
+            ) : (
+              <button className="btn btn-primary" onClick={finishSession}>
+                <Save size={20} />
+                Finish
+              </button>
+            )
           )}
         </div>
       </div>
@@ -363,63 +396,62 @@ export default function Recording() {
         </div>
       )}
 
-      <div style={{
-        display: 'flex',
-        gap: '0.75rem',
-        flexWrap: 'wrap'
-      }}>
-        <div className="glass-panel" style={{
+      {useWebcam && hasWebcam && (
+        <div style={{
           display: 'flex',
-          alignItems: 'center',
           gap: '0.75rem',
-          padding: '0.5rem 1rem',
-          flex: 1,
-          minWidth: '220px'
+          flexWrap: 'wrap'
         }}>
-          <Monitor size={18} color={isScreenRecording ? 'var(--recording-red)' : 'var(--text-secondary)'} />
-          <span style={{
-            flex: 1,
-            fontSize: '0.9rem',
-            color: isScreenRecording ? 'var(--text-primary)' : 'var(--text-secondary)'
-          }}>
-            Screen
-          </span>
-          {isScreenRecording && (
-            <div style={{
-              width: '8px', height: '8px', borderRadius: '50%',
-              background: isPaused ? 'var(--accent-primary)' : 'var(--recording-red)',
-              animation: isPaused ? 'none' : 'pulse 1.5s ease-in-out infinite'
-            }} />
-          )}
-          {!isScreenRecording ? (
-            <button
-              className="btn btn-primary"
-              style={{ padding: '0.35rem 0.75rem', fontSize: '0.8rem', background: 'var(--success-green)' }}
-              onClick={startScreenRecording}
-              disabled={!screenStreamRef.current}
-            >
-              <Play size={14} /> Start
-            </button>
-          ) : (
-            <button
-              className="btn btn-secondary"
-              style={{ padding: '0.35rem 0.75rem', fontSize: '0.8rem', borderColor: 'var(--recording-red)', color: 'var(--recording-red)' }}
-              onClick={stopScreenRecording}
-            >
-              <Square size={14} fill="currentColor" /> Stop
-            </button>
-          )}
-        </div>
-
-        {useWebcam && (
           <div className="glass-panel" style={{
             display: 'flex',
             alignItems: 'center',
             gap: '0.75rem',
             padding: '0.5rem 1rem',
             flex: 1,
-            minWidth: '220px',
-            opacity: hasWebcam ? 1 : 0.5
+            minWidth: '220px'
+          }}>
+            <Monitor size={18} color={isScreenRecording ? 'var(--recording-red)' : 'var(--text-secondary)'} />
+            <span style={{
+              flex: 1,
+              fontSize: '0.9rem',
+              color: isScreenRecording ? 'var(--text-primary)' : 'var(--text-secondary)'
+            }}>
+              Screen
+            </span>
+            {isScreenRecording && (
+              <div style={{
+                width: '8px', height: '8px', borderRadius: '50%',
+                background: isPaused ? 'var(--accent-primary)' : 'var(--recording-red)',
+                animation: isPaused ? 'none' : 'pulse 1.5s ease-in-out infinite'
+              }} />
+            )}
+            {!isScreenRecording ? (
+              <button
+                className="btn btn-primary"
+                style={{ padding: '0.35rem 0.75rem', fontSize: '0.8rem', background: 'var(--success-green)' }}
+                onClick={startScreenRecording}
+                disabled={!screenStreamRef.current}
+              >
+                <Play size={14} /> Start
+              </button>
+            ) : (
+              <button
+                className="btn btn-secondary"
+                style={{ padding: '0.35rem 0.75rem', fontSize: '0.8rem', borderColor: 'var(--recording-red)', color: 'var(--recording-red)' }}
+                onClick={stopScreenRecording}
+              >
+                <Square size={14} fill="currentColor" /> Stop
+              </button>
+            )}
+          </div>
+
+          <div className="glass-panel" style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.75rem',
+            padding: '0.5rem 1rem',
+            flex: 1,
+            minWidth: '220px'
           }}>
             <Camera size={18} color={isWebcamRecording ? 'var(--recording-red)' : 'var(--text-secondary)'} />
             <span style={{
@@ -455,8 +487,8 @@ export default function Recording() {
               </button>
             )}
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       <div style={{ position: 'relative', flex: 1, minHeight: '400px', background: '#000', borderRadius: '12px', overflow: 'hidden', border: '1px solid var(--border-subtle)' }}>
         <video
@@ -529,7 +561,7 @@ export default function Recording() {
             color: 'white',
             backdropFilter: 'blur(8px)'
           }}>
-            ⏸ PAUSED
+            {'\u23F8'} PAUSED
           </div>
         )}
       </div>
