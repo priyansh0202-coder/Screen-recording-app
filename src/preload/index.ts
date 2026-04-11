@@ -22,5 +22,5 @@ if (process.contextIsolated) {
     console.error(error);
   }
 } else {
-  window.api = api;
+  (window as unknown as { api: typeof api }).api = api;
 }

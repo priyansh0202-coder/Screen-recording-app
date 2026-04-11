@@ -1,15 +1,19 @@
 import { createRequire } from "node:module";
-import { BrowserWindow, app, desktopCapturer, ipcMain, shell } from "electron";
+import { BrowserWindow, app, desktopCapturer, dialog, ipcMain, shell } from "electron";
 import * as path from "path";
 import { join } from "path";
 import { is } from "@electron-toolkit/utils";
 import * as fs from "fs";
 import * as crypto from "crypto";
+// -- CommonJS Shims --
 import __cjs_mod__ from "node:module";
 import.meta.filename;
 const __dirname = import.meta.dirname;
 __cjs_mod__.createRequire(import.meta.url);
-var __require = createRequire(import.meta.url);
+//#region \0rolldown/runtime.js
+var __require = /* @__PURE__ */ createRequire(import.meta.url);
+//#endregion
+//#region src/main/ipc-handlers.ts
 var videosDir = path.join(process.cwd(), "videos");
 if (!fs.existsSync(videosDir)) fs.mkdirSync(videosDir);
 ipcMain.handle("get-sources", async () => {
@@ -36,20 +40,86 @@ ipcMain.handle("open-folder", async (_, sessionId) => {
 	const sessionDir = path.join(videosDir, sessionId);
 	if (fs.existsSync(sessionDir)) await shell.openPath(sessionDir);
 });
-ipcMain.handle("merge-recordings", async (_, sessionId) => {
+ipcMain.handle("rename-session", async (_, sessionId, newName) => {
+	const oldDir = path.join(videosDir, sessionId);
+	const safeName = newName.replace(/[<>:"/\\|?*]/g, "_").trim();
+	if (!safeName || !fs.existsSync(oldDir)) return {
+		success: false,
+		newSessionId: sessionId
+	};
+	const newDir = path.join(videosDir, safeName);
+	if (fs.existsSync(newDir)) return {
+		success: false,
+		newSessionId: sessionId
+	};
+	try {
+		fs.renameSync(oldDir, newDir);
+		return {
+			success: true,
+			newSessionId: safeName
+		};
+	} catch (err) {
+		console.error("Rename failed:", err);
+		return {
+			success: false,
+			newSessionId: sessionId
+		};
+	}
+});
+ipcMain.handle("select-save-location", async () => {
+	const result = await dialog.showOpenDialog({
+		title: "Select Save Location",
+		properties: ["openDirectory", "createDirectory"]
+	});
+	if (result.canceled || result.filePaths.length === 0) return null;
+	return result.filePaths[0];
+});
+ipcMain.handle("merge-recordings", async (_, sessionId, options) => {
 	const ffmpegPath = __require("ffmpeg-static");
 	const ffmpeg = __require("fluent-ffmpeg");
 	ffmpeg.setFfmpegPath(ffmpegPath);
 	const sessionDir = path.join(videosDir, sessionId);
 	const screenFile = path.join(sessionDir, "screen.webm");
 	const webcamFile = path.join(sessionDir, "webcam.webm");
-	const outputFile = path.join(sessionDir, "final.mp4");
+	const format = options?.format || "mp4";
+	const quality = options?.quality || "medium";
+	const outputDir = options?.outputDir || sessionDir;
+	const outputFileName = `final.${format}`;
+	const outputFile = path.join(outputDir, outputFileName);
 	if (!fs.existsSync(screenFile) || !fs.existsSync(webcamFile)) {
 		console.error("Missing screen or webcam file for merge");
 		return false;
 	}
+	const qualityPresets = {
+		low: {
+			crf: "28",
+			bitrate: "1M"
+		},
+		medium: {
+			crf: "23",
+			bitrate: "2M"
+		},
+		high: {
+			crf: "18",
+			bitrate: "4M"
+		}
+	};
+	const preset = qualityPresets[quality] || qualityPresets.medium;
 	return new Promise((resolve) => {
-		ffmpeg().input(screenFile).input(webcamFile).complexFilter(["[1:v]scale=320:180[pip]", "[0:v][pip]overlay=main_w-overlay_w-20:main_h-overlay_h-20[outv]"]).outputOptions([
+		const command = ffmpeg().input(screenFile).input(webcamFile).complexFilter(["[1:v]scale=320:180[pip]", "[0:v][pip]overlay=main_w-overlay_w-20:main_h-overlay_h-20[outv]"]);
+		if (format === "webm") command.outputOptions([
+			"-map",
+			"[outv]",
+			"-map",
+			"0:a?",
+			"-c:v",
+			"libvpx-vp9",
+			"-b:v",
+			preset.bitrate,
+			"-c:a",
+			"libopus"
+		]);
+		else command.outputOptions([
 			"-map",
 			"[outv]",
 			"-map",
@@ -59,14 +129,15 @@ ipcMain.handle("merge-recordings", async (_, sessionId) => {
 			"-preset",
 			"fast",
 			"-crf",
-			"23",
+			preset.crf,
 			"-c:a",
 			"aac",
 			"-b:a",
 			"192k",
 			"-movflags",
 			"+faststart"
-		]).output(outputFile).on("end", () => {
+		]);
+		command.output(outputFile).on("end", () => {
 			console.log("Merge complete:", outputFile);
 			resolve(true);
 		}).on("error", (err) => {
@@ -75,7 +146,8 @@ ipcMain.handle("merge-recordings", async (_, sessionId) => {
 		}).run();
 	});
 });
-
+//#endregion
+//#region src/main/index.ts
 app.commandLine.appendSwitch("disable-features", "MediaFoundationVideoCapture");
 function createWindow() {
 	const mainWindow = new BrowserWindow({
@@ -105,4 +177,5 @@ app.whenReady().then(() => {
 app.on("window-all-closed", () => {
 	if (process.platform !== "darwin") app.quit();
 });
+//#endregion
 export {};
