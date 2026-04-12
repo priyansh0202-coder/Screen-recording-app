@@ -132,8 +132,10 @@ export default function Recording() {
 
     const mimeType = 'video/webm; codecs=vp9'
     screenRecorderRef.current = new MediaRecorder(screenStreamRef.current, { mimeType })
-    screenRecorderRef.current.ondataavailable = (e) => screenChunksRef.current.push(e.data)
-    screenRecorderRef.current.start(1000)
+    screenRecorderRef.current.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) screenChunksRef.current.push(e.data)
+    }
+    screenRecorderRef.current.start()
 
     setIsScreenRecording(true)
     setHasRecorded(true)
@@ -153,6 +155,9 @@ export default function Recording() {
         }
         resolve()
       }
+      if (screenRecorderRef.current!.state === 'paused') {
+        screenRecorderRef.current!.resume()
+      }
       screenRecorderRef.current!.stop()
       setIsScreenRecording(false)
     })
@@ -164,8 +169,10 @@ export default function Recording() {
 
     const mimeType = 'video/webm; codecs=vp9'
     webcamRecorderRef.current = new MediaRecorder(webcamStreamRef.current, { mimeType })
-    webcamRecorderRef.current.ondataavailable = (e) => webcamChunksRef.current.push(e.data)
-    webcamRecorderRef.current.start(1000)
+    webcamRecorderRef.current.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) webcamChunksRef.current.push(e.data)
+    }
+    webcamRecorderRef.current.start()
 
     setIsWebcamRecording(true)
     setHasRecorded(true)
@@ -185,6 +192,9 @@ export default function Recording() {
           await window.api.saveRecording({ sessionId, fileName: 'webcam.webm', buffer })
         }
         resolve()
+      }
+      if (webcamRecorderRef.current!.state === 'paused') {
+        webcamRecorderRef.current!.resume()
       }
       webcamRecorderRef.current!.stop()
       setIsWebcamRecording(false)
@@ -227,8 +237,14 @@ export default function Recording() {
       if (webcamRecorderRef.current?.state === 'paused') webcamRecorderRef.current.resume()
       setIsPaused(false)
     } else {
-      if (screenRecorderRef.current?.state === 'recording') screenRecorderRef.current.pause()
-      if (webcamRecorderRef.current?.state === 'recording') webcamRecorderRef.current.pause()
+      if (screenRecorderRef.current?.state === 'recording') {
+        screenRecorderRef.current.requestData()
+        screenRecorderRef.current.pause()
+      }
+      if (webcamRecorderRef.current?.state === 'recording') {
+        webcamRecorderRef.current.requestData()
+        webcamRecorderRef.current.pause()
+      }
       setIsPaused(true)
     }
   }
@@ -250,6 +266,9 @@ export default function Recording() {
             }
             resolve()
           }
+          if (screenRecorderRef.current!.state === 'paused') {
+            screenRecorderRef.current!.resume()
+          }
           screenRecorderRef.current!.stop()
         })
         promises.push(p)
@@ -264,6 +283,9 @@ export default function Recording() {
               await window.api.saveRecording({ sessionId, fileName: 'webcam.webm', buffer })
             }
             resolve()
+          }
+          if (webcamRecorderRef.current!.state === 'paused') {
+            webcamRecorderRef.current!.resume()
           }
           webcamRecorderRef.current!.stop()
         })

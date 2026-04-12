@@ -90,23 +90,29 @@ ipcMain.handle("merge-recordings", async (_, sessionId, options) => {
 		console.error("Missing screen or webcam file for merge");
 		return false;
 	}
+	const cpuCount = __require("os").cpus().length;
+	const threads = Math.max(2, Math.min(cpuCount, 8)).toString();
 	const qualityPresets = {
 		low: {
-			crf: "28",
-			bitrate: "1M"
+			crf: "30",
+			preset: "ultrafast"
 		},
 		medium: {
-			crf: "23",
-			bitrate: "2M"
+			crf: "26",
+			preset: "ultrafast"
 		},
 		high: {
-			crf: "18",
-			bitrate: "4M"
+			crf: "20",
+			preset: "veryfast"
 		}
 	};
 	const preset = qualityPresets[quality] || qualityPresets.medium;
 	return new Promise((resolve) => {
-		const command = ffmpeg().input(screenFile).input(webcamFile).complexFilter(["[1:v]scale=320:180[pip]", "[0:v][pip]overlay=main_w-overlay_w-20:main_h-overlay_h-20[outv]"]);
+		const command = ffmpeg().input(screenFile).inputOptions(["-threads", threads]).input(webcamFile).inputOptions(["-threads", threads]).complexFilter([
+			"[1:v]scale=240:135,format=yuv420p[pip]",
+			"[0:v]format=yuv420p[base]",
+			"[base][pip]overlay=main_w-overlay_w-20:main_h-overlay_h-20:shortest=1[outv]"
+		]);
 		if (format === "webm") command.outputOptions([
 			"-map",
 			"[outv]",
@@ -115,9 +121,19 @@ ipcMain.handle("merge-recordings", async (_, sessionId, options) => {
 			"-c:v",
 			"libvpx-vp9",
 			"-b:v",
-			preset.bitrate,
+			"2M",
+			"-cpu-used",
+			"8",
+			"-deadline",
+			"realtime",
+			"-row-mt",
+			"1",
+			"-threads",
+			threads,
 			"-c:a",
-			"libopus"
+			"libopus",
+			"-b:a",
+			"128k"
 		]);
 		else command.outputOptions([
 			"-map",
@@ -127,17 +143,26 @@ ipcMain.handle("merge-recordings", async (_, sessionId, options) => {
 			"-c:v",
 			"libx264",
 			"-preset",
-			"fast",
+			preset.preset,
+			"-tune",
+			"fastdecode",
 			"-crf",
 			preset.crf,
+			"-pix_fmt",
+			"yuv420p",
+			"-threads",
+			threads,
 			"-c:a",
 			"aac",
 			"-b:a",
-			"192k",
+			"128k",
 			"-movflags",
-			"+faststart"
+			"+faststart",
+			"-shortest"
 		]);
-		command.output(outputFile).on("end", () => {
+		command.output(outputFile).on("start", (cmd) => {
+			console.log("FFmpeg command:", cmd);
+		}).on("end", () => {
 			console.log("Merge complete:", outputFile);
 			resolve(true);
 		}).on("error", (err) => {
