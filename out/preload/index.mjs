@@ -7,7 +7,9 @@ var api = {
 	openFolder: (sessionId) => ipcRenderer.invoke("open-folder", sessionId),
 	renameSession: (sessionId, newName) => ipcRenderer.invoke("rename-session", sessionId, newName),
 	selectSaveLocation: () => ipcRenderer.invoke("select-save-location"),
-	mergeRecordings: (sessionId, options) => ipcRenderer.invoke("merge-recordings", sessionId, options)
+	mergeRecordings: (sessionId, options) => ipcRenderer.invoke("merge-recordings", sessionId, options),
+	openWebcamPreview: () => ipcRenderer.invoke("open-webcam-preview"),
+	closeWebcamPreview: () => ipcRenderer.invoke("close-webcam-preview")
 };
 if (process.contextIsolated) try {
 	contextBridge.exposeInMainWorld("api", api);

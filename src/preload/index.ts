@@ -13,6 +13,8 @@ const api = {
     sessionId: string,
     options?: { format?: string; quality?: string; outputDir?: string }
   ) => ipcRenderer.invoke("merge-recordings", sessionId, options),
+  openWebcamPreview: () => ipcRenderer.invoke("open-webcam-preview"),
+  closeWebcamPreview: () => ipcRenderer.invoke("close-webcam-preview"),
 };
 
 if (process.contextIsolated) {

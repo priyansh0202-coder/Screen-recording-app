@@ -3,6 +3,56 @@ import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import './ipc-handlers'
 
+let webcamWindow: BrowserWindow | null = null
+
+ipcMain.handle('open-webcam-preview', () => {
+  if (webcamWindow && !webcamWindow.isDestroyed()) {
+    webcamWindow.focus()
+    return
+  }
+
+  webcamWindow = new BrowserWindow({
+    width: 240,
+    height: 180,
+    x: 50,
+    y: 50,
+    frame: false,
+    transparent: true,
+    alwaysOnTop: true,
+    resizable: true,
+    minimizable: false,
+    maximizable: false,
+    skipTaskbar: true,
+    hasShadow: false,
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  })
+
+  webcamWindow.setContentProtection(true)
+  webcamWindow.setAspectRatio(4 / 3)
+
+  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
+    const baseUrl = process.env['ELECTRON_RENDERER_URL']
+    const url = baseUrl.replace(/\/$/, '') + '/webcam-preview.html'
+    webcamWindow.loadURL(url)
+  } else {
+    webcamWindow.loadFile(join(__dirname, '../renderer/webcam-preview.html'))
+  }
+
+  webcamWindow.on('closed', () => {
+    webcamWindow = null
+  })
+})
+
+ipcMain.handle('close-webcam-preview', () => {
+  if (webcamWindow && !webcamWindow.isDestroyed()) {
+    webcamWindow.close()
+    webcamWindow = null
+  }
+})
+
 app.commandLine.appendSwitch('disable-features', 'MediaFoundationVideoCapture')
 
 function createWindow(): void {

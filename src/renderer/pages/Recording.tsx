@@ -105,6 +105,7 @@ export default function Recording() {
     return () => {
       if (screenStreamRef.current) screenStreamRef.current.getTracks().forEach(t => t.stop())
       if (webcamStreamRef.current) webcamStreamRef.current.getTracks().forEach(t => t.stop())
+      window.api.closeWebcamPreview()
     }
   }, [source, useWebcam, navigate])
 
@@ -195,11 +196,13 @@ export default function Recording() {
     await startScreenRecording()
     if (webcamStreamRef.current && !webcamError) {
       await startWebcamRecording()
+      window.api.openWebcamPreview()
     }
   }
 
   const stopAll = async () => {
     isSavingRef.current = true
+    window.api.closeWebcamPreview()
     const promises: Promise<void>[] = []
     if (isScreenRecording) promises.push(stopScreenRecording() as Promise<void>)
     if (isWebcamRecording) promises.push(stopWebcamRecording() as Promise<void>)
@@ -542,7 +545,7 @@ export default function Recording() {
               animation: isWebcamRecording && !isPaused ? 'pulse 1.5s ease-in-out infinite' : 'none'
             }} />
             {isWebcamRecording
-              ? (isPaused ? 'Webcam paused' : 'Webcam recording')
+              ? (isPaused ? 'Webcam paused' : 'Webcam recording (floating preview)')
               : 'Webcam stopped'}
           </div>
         )}

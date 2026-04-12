@@ -17,5 +17,7 @@ interface Window {
       sessionId: string,
       options?: { format?: string; quality?: string; outputDir?: string }
     ) => Promise<boolean>
+    openWebcamPreview: () => Promise<void>
+    closeWebcamPreview: () => Promise<void>
   }
 }
