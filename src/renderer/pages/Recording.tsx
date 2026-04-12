@@ -249,18 +249,64 @@ export default function Recording() {
     await Promise.all(p)
   }
 
+  // Individual pause/resume for the per-track Stop/Start buttons
+  const pauseIndividualScreen = () => {
+    if (screenRecorderRef.current?.state === 'recording') {
+      screenRecorderRef.current.pause()
+    }
+    setIsScreenRecording(false)
+  }
+
+  const resumeIndividualScreen = () => {
+    if (screenRecorderRef.current?.state === 'paused') {
+      screenRecorderRef.current.resume()
+      setIsScreenRecording(true)
+    }
+  }
+
+  const pauseIndividualWebcam = () => {
+    if (webcamRecorderRef.current?.state === 'recording') {
+      webcamRecorderRef.current.pause()
+    }
+    setIsWebcamRecording(false)
+    window.api.pauseWebcamPreview()
+  }
+
+  const resumeIndividualWebcam = () => {
+    if (webcamRecorderRef.current?.state === 'paused') {
+      webcamRecorderRef.current.resume()
+      setIsWebcamRecording(true)
+      window.api.resumeWebcamPreview()
+    }
+  }
+
   const stopAll = async () => {
     isSavingRef.current = true
     window.api.closeWebcamPreview()
     const promises: Promise<void>[] = []
-    if (isScreenRecording) promises.push(stopScreenRecording() as Promise<void>)
-    if (isWebcamRecording) promises.push(stopWebcamRecording() as Promise<void>)
+    // Check actual recorder state, not just React state
+    // (recorders may be individually paused but still alive)
+    if (screenRecorderRef.current && screenRecorderRef.current.state !== 'inactive') {
+      promises.push(stopScreenRecording() as Promise<void>)
+    }
+    if (webcamRecorderRef.current && webcamRecorderRef.current.state !== 'inactive') {
+      promises.push(stopWebcamRecording() as Promise<void>)
+    }
     await Promise.all(promises)
     finishSession()
   }
 
-  const finishSession = () => {
+  const finishSession = async () => {
     if (!sessionIdRef.current) return
+    // Stop any recorders that are still alive (individually paused)
+    const promises: Promise<void>[] = []
+    if (screenRecorderRef.current && screenRecorderRef.current.state !== 'inactive') {
+      promises.push(stopScreenRecording() as Promise<void>)
+    }
+    if (webcamRecorderRef.current && webcamRecorderRef.current.state !== 'inactive') {
+      promises.push(stopWebcamRecording() as Promise<void>)
+    }
+    if (promises.length > 0) await Promise.all(promises)
     navigate(`/complete/${sessionIdRef.current}`, {
       state: { useWebcam: !!webcamStreamRef.current }
     })
@@ -491,8 +537,8 @@ export default function Recording() {
               <button
                 className="btn btn-primary"
                 style={{ padding: '0.35rem 0.75rem', fontSize: '0.8rem', background: 'var(--success-green)' }}
-                onClick={startScreenRecording}
-                disabled={!screenStreamRef.current}
+                onClick={resumeIndividualScreen}
+                disabled={!screenRecorderRef.current || screenRecorderRef.current.state !== 'paused'}
               >
                 <Play size={14} /> Start
               </button>
@@ -500,7 +546,7 @@ export default function Recording() {
               <button
                 className="btn btn-secondary"
                 style={{ padding: '0.35rem 0.75rem', fontSize: '0.8rem', borderColor: 'var(--recording-red)', color: 'var(--recording-red)' }}
-                onClick={stopScreenRecording}
+                onClick={pauseIndividualScreen}
               >
                 <Square size={14} fill="currentColor" /> Stop
               </button>
@@ -534,8 +580,8 @@ export default function Recording() {
               <button
                 className="btn btn-primary"
                 style={{ padding: '0.35rem 0.75rem', fontSize: '0.8rem', background: 'var(--success-green)' }}
-                onClick={startWebcamRecording}
-                disabled={!hasWebcam}
+                onClick={resumeIndividualWebcam}
+                disabled={!webcamRecorderRef.current || webcamRecorderRef.current.state !== 'paused'}
               >
                 <Play size={14} /> Start
               </button>
@@ -543,7 +589,7 @@ export default function Recording() {
               <button
                 className="btn btn-secondary"
                 style={{ padding: '0.35rem 0.75rem', fontSize: '0.8rem', borderColor: 'var(--recording-red)', color: 'var(--recording-red)' }}
-                onClick={stopWebcamRecording}
+                onClick={pauseIndividualWebcam}
               >
                 <Square size={14} fill="currentColor" /> Stop
               </button>
