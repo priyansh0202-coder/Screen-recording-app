@@ -128,22 +128,25 @@ export default function Recording() {
 
   const startScreenRecording = async () => {
     if (!screenStreamRef.current || isScreenRecording) return
-    await ensureSession()
+    setIsScreenRecording(true)
+    setHasRecorded(true)
+    setIsPaused(false)
+    await new Promise(resolve => setTimeout(resolve, 150))
 
+    await ensureSession()
     const mimeType = 'video/webm; codecs=vp9'
     screenRecorderRef.current = new MediaRecorder(screenStreamRef.current, { mimeType })
     screenRecorderRef.current.ondataavailable = (e) => {
       if (e.data && e.data.size > 0) screenChunksRef.current.push(e.data)
     }
-    screenRecorderRef.current.start()
-
-    setIsScreenRecording(true)
-    setHasRecorded(true)
-    setIsPaused(false)
+    if (screenRecorderRef.current.state === 'inactive') screenRecorderRef.current.start()
   }
 
   const stopScreenRecording = async () => {
-    if (!screenRecorderRef.current || screenRecorderRef.current.state === 'inactive') return
+    if (!screenRecorderRef.current || screenRecorderRef.current.state === 'inactive') {
+      setIsScreenRecording(false)
+      return
+    }
     const sessionId = await ensureSession()
 
     return new Promise<void>((resolve) => {
@@ -165,23 +168,27 @@ export default function Recording() {
 
   const startWebcamRecording = async () => {
     if (!webcamStreamRef.current || isWebcamRecording) return
-    await ensureSession()
+    setIsWebcamRecording(true)
+    setHasRecorded(true)
+    setIsPaused(false)
+    window.api.resumeWebcamPreview()
+    await new Promise(resolve => setTimeout(resolve, 150))
 
+    await ensureSession()
     const mimeType = 'video/webm; codecs=vp9'
     webcamRecorderRef.current = new MediaRecorder(webcamStreamRef.current, { mimeType })
     webcamRecorderRef.current.ondataavailable = (e) => {
       if (e.data && e.data.size > 0) webcamChunksRef.current.push(e.data)
     }
-    webcamRecorderRef.current.start()
-
-    setIsWebcamRecording(true)
-    setHasRecorded(true)
-    setIsPaused(false)
-    window.api.resumeWebcamPreview()
+    if (webcamRecorderRef.current.state === 'inactive') webcamRecorderRef.current.start()
   }
 
   const stopWebcamRecording = async () => {
-    if (!webcamRecorderRef.current || webcamRecorderRef.current.state === 'inactive') return
+    if (!webcamRecorderRef.current || webcamRecorderRef.current.state === 'inactive') {
+      setIsWebcamRecording(false)
+      window.api.pauseWebcamPreview()
+      return
+    }
     const sessionId = await ensureSession()
 
     return new Promise<void>((resolve) => {
@@ -205,11 +212,41 @@ export default function Recording() {
   const startAll = async () => {
     screenChunksRef.current = []
     webcamChunksRef.current = []
-    await startScreenRecording()
+
+    setIsScreenRecording(true)
     if (webcamStreamRef.current && !webcamError) {
-      await startWebcamRecording()
+      setIsWebcamRecording(true)
       window.api.openWebcamPreview()
     }
+    setHasRecorded(true)
+    setIsPaused(false)
+
+    await new Promise(resolve => setTimeout(resolve, 150))
+
+    const p = []
+    if (screenStreamRef.current) {
+      p.push((async () => {
+        await ensureSession()
+        const mimeType = 'video/webm; codecs=vp9'
+        screenRecorderRef.current = new MediaRecorder(screenStreamRef.current, { mimeType })
+        screenRecorderRef.current.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) screenChunksRef.current.push(e.data)
+        }
+        if (screenRecorderRef.current.state === 'inactive') screenRecorderRef.current.start()
+      })())
+    }
+    if (webcamStreamRef.current && !webcamError) {
+      p.push((async () => {
+        await ensureSession()
+        const mimeType = 'video/webm; codecs=vp9'
+        webcamRecorderRef.current = new MediaRecorder(webcamStreamRef.current, { mimeType })
+        webcamRecorderRef.current.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) webcamChunksRef.current.push(e.data)
+        }
+        if (webcamRecorderRef.current.state === 'inactive') webcamRecorderRef.current.start()
+      })())
+    }
+    await Promise.all(p)
   }
 
   const stopAll = async () => {
@@ -238,11 +275,9 @@ export default function Recording() {
       setIsPaused(false)
     } else {
       if (screenRecorderRef.current?.state === 'recording') {
-        screenRecorderRef.current.requestData()
         screenRecorderRef.current.pause()
       }
       if (webcamRecorderRef.current?.state === 'recording') {
-        webcamRecorderRef.current.requestData()
         webcamRecorderRef.current.pause()
       }
       setIsPaused(true)
