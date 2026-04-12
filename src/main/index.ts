@@ -25,7 +25,7 @@ ipcMain.handle('open-webcam-preview', () => {
     skipTaskbar: true,
     hasShadow: false,
     webPreferences: {
-      contextIsolation: true,
+      contextIsolation: false,
       nodeIntegration: false
     }
   })
@@ -50,6 +50,18 @@ ipcMain.handle('close-webcam-preview', () => {
   if (webcamWindow && !webcamWindow.isDestroyed()) {
     webcamWindow.close()
     webcamWindow = null
+  }
+})
+
+ipcMain.handle('pause-webcam-preview', () => {
+  if (webcamWindow && !webcamWindow.isDestroyed()) {
+    webcamWindow.webContents.executeJavaScript('pausePreview()')
+  }
+})
+
+ipcMain.handle('resume-webcam-preview', () => {
+  if (webcamWindow && !webcamWindow.isDestroyed()) {
+    webcamWindow.webContents.executeJavaScript('resumePreview()')
   }
 })
 

@@ -19,5 +19,7 @@ interface Window {
     ) => Promise<boolean>
     openWebcamPreview: () => Promise<void>
     closeWebcamPreview: () => Promise<void>
+    pauseWebcamPreview: () => Promise<void>
+    resumeWebcamPreview: () => Promise<void>
   }
 }

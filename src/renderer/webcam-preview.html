@@ -53,6 +53,10 @@
       background: #ef4444;
       animation: pulse 1.5s ease-in-out infinite;
     }
+    .dot.paused {
+      background: #6366f1;
+      animation: none;
+    }
     @keyframes pulse {
       0%, 100% { opacity: 1; }
       50% { opacity: 0.4; }
@@ -82,21 +86,47 @@
     .close-btn:hover {
       background: rgba(239, 68, 68, 0.8);
     }
+    .paused-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0, 0, 0, 0.5);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      font-size: 13px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.8);
+      letter-spacing: 0.05em;
+    }
+    .paused-overlay.visible {
+      display: flex;
+    }
   </style>
 </head>
 <body>
   <div class="container">
     <video id="webcamVideo" autoplay muted playsinline></video>
+    <div class="paused-overlay" id="pausedOverlay">STOPPED</div>
     <div class="badge">
-      <div class="dot"></div>
-      <span>REC</span>
+      <div class="dot" id="dotIndicator"></div>
+      <span id="statusText">REC</span>
     </div>
-    <button class="close-btn" onclick="window.close()">✕</button>
+    <button class="close-btn" onclick="window.close()">&#10005;</button>
   </div>
   <script>
+    var webcamStream = null;
+    var video = document.getElementById('webcamVideo');
+    var pausedOverlay = document.getElementById('pausedOverlay');
+    var dotIndicator = document.getElementById('dotIndicator');
+    var statusText = document.getElementById('statusText');
+
     async function startWebcam() {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
+        webcamStream = await navigator.mediaDevices.getUserMedia({
           video: {
             width: { ideal: 640, max: 1280 },
             height: { ideal: 480, max: 720 },
@@ -104,11 +134,32 @@
           },
           audio: false
         });
-        document.getElementById('webcamVideo').srcObject = stream;
+        video.srcObject = webcamStream;
       } catch (err) {
         console.error('Webcam preview failed:', err);
       }
     }
+
+    function pausePreview() {
+      if (webcamStream) {
+        webcamStream.getVideoTracks().forEach(function(track) { track.enabled = false; });
+      }
+      video.pause();
+      pausedOverlay.classList.add('visible');
+      dotIndicator.classList.add('paused');
+      statusText.textContent = 'STOPPED';
+    }
+
+    function resumePreview() {
+      if (webcamStream) {
+        webcamStream.getVideoTracks().forEach(function(track) { track.enabled = true; });
+      }
+      video.play();
+      pausedOverlay.classList.remove('visible');
+      dotIndicator.classList.remove('paused');
+      statusText.textContent = 'REC';
+    }
+
     startWebcam();
   </script>
 </body>

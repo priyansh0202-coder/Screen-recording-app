@@ -100,20 +100,26 @@ ipcMain.handle('merge-recordings', async (
     return false
   }
 
-  const qualityPresets: Record<string, { crf: string; bitrate: string }> = {
-    low:    { crf: '28', bitrate: '1M' },
-    medium: { crf: '23', bitrate: '2M' },
-    high:   { crf: '18', bitrate: '4M' }
+  const cpuCount = require('os').cpus().length
+  const threads = Math.max(2, Math.min(cpuCount, 8)).toString()
+
+  const qualityPresets: Record<string, { crf: string; preset: string }> = {
+    low:    { crf: '30', preset: 'ultrafast' },
+    medium: { crf: '26', preset: 'ultrafast' },
+    high:   { crf: '20', preset: 'veryfast' }
   }
   const preset = qualityPresets[quality] || qualityPresets.medium
 
   return new Promise<boolean>((resolve) => {
     const command = ffmpeg()
       .input(screenFile)
+      .inputOptions(['-threads', threads])
       .input(webcamFile)
+      .inputOptions(['-threads', threads])
       .complexFilter([
-        '[1:v]scale=320:180[pip]',
-        '[0:v][pip]overlay=main_w-overlay_w-20:main_h-overlay_h-20[outv]'
+        '[1:v]scale=240:135,format=yuv420p[pip]',
+        '[0:v]format=yuv420p[base]',
+        '[base][pip]overlay=main_w-overlay_w-20:main_h-overlay_h-20:shortest=1[outv]'
       ])
 
     if (format === 'webm') {
@@ -121,24 +127,36 @@ ipcMain.handle('merge-recordings', async (
         '-map', '[outv]',
         '-map', '0:a?',
         '-c:v', 'libvpx-vp9',
-        '-b:v', preset.bitrate,
-        '-c:a', 'libopus'
+        '-b:v', '2M',
+        '-cpu-used', '8',
+        '-deadline', 'realtime',
+        '-row-mt', '1',
+        '-threads', threads,
+        '-c:a', 'libopus',
+        '-b:a', '128k'
       ])
     } else {
       command.outputOptions([
         '-map', '[outv]',
         '-map', '0:a?',
         '-c:v', 'libx264',
-        '-preset', 'fast',
+        '-preset', preset.preset,
+        '-tune', 'fastdecode',
         '-crf', preset.crf,
+        '-pix_fmt', 'yuv420p',
+        '-threads', threads,
         '-c:a', 'aac',
-        '-b:a', '192k',
-        '-movflags', '+faststart'
+        '-b:a', '128k',
+        '-movflags', '+faststart',
+        '-shortest'
       ])
     }
 
     command
       .output(outputFile)
+      .on('start', (cmd: string) => {
+        console.log('FFmpeg command:', cmd)
+      })
       .on('end', () => {
         console.log('Merge complete:', outputFile)
         resolve(true)

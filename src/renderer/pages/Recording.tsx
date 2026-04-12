@@ -130,7 +130,6 @@ export default function Recording() {
     if (!screenStreamRef.current || isScreenRecording) return
     await ensureSession()
 
-    screenChunksRef.current = []
     const mimeType = 'video/webm; codecs=vp9'
     screenRecorderRef.current = new MediaRecorder(screenStreamRef.current, { mimeType })
     screenRecorderRef.current.ondataavailable = (e) => screenChunksRef.current.push(e.data)
@@ -163,7 +162,6 @@ export default function Recording() {
     if (!webcamStreamRef.current || isWebcamRecording) return
     await ensureSession()
 
-    webcamChunksRef.current = []
     const mimeType = 'video/webm; codecs=vp9'
     webcamRecorderRef.current = new MediaRecorder(webcamStreamRef.current, { mimeType })
     webcamRecorderRef.current.ondataavailable = (e) => webcamChunksRef.current.push(e.data)
@@ -172,6 +170,7 @@ export default function Recording() {
     setIsWebcamRecording(true)
     setHasRecorded(true)
     setIsPaused(false)
+    window.api.resumeWebcamPreview()
   }
 
   const stopWebcamRecording = async () => {
@@ -189,10 +188,13 @@ export default function Recording() {
       }
       webcamRecorderRef.current!.stop()
       setIsWebcamRecording(false)
+      window.api.pauseWebcamPreview()
     })
   }
 
   const startAll = async () => {
+    screenChunksRef.current = []
+    webcamChunksRef.current = []
     await startScreenRecording()
     if (webcamStreamRef.current && !webcamError) {
       await startWebcamRecording()
